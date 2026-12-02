@@ -1,0 +1,85 @@
+# Unit tests on every PR and on push to main and dev (epic hub#718).
+# One job, named `test`, that always reports: a docs-only change ends green
+# without running npm, so a required check never waits for a run that never comes.
+# The concurrency group differs from the policy workflow on purpose (hub#520).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide whether the tests must run
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # A push always runs the full job.
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            echo "Event is ${EVENT_NAME}: running the tests."
+            echo "run_tests=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          changed_files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
+          echo "Changed files:"
+          echo "${changed_files}"
+
+          # No file in the list is unexpected: run the tests rather than skip them.
+          if [ -z "${changed_files}" ]; then
+            echo "No changed file found: running the tests."
+            echo "run_tests=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          run_tests=false
+          while IFS= read -r changed_file; do
+            case "${changed_file}" in
+              *.md | docs/* | .policy-as-code/*)
+                ;;
+              *)
+                run_tests=true
+                ;;
+            esac
+          done <<< "${changed_files}"
+
+          if [ "${run_tests}" = "false" ]; then
+            echo "Only docs or .policy-as-code files changed: skipping the tests."
+          fi
+          echo "run_tests=${run_tests}" >> "${GITHUB_OUTPUT}"
+
+      # wrangler 4.170 declares engines node >=22.12. The repo pins no Node version.
+      - name: Set up Node
+        if: steps.changes.outputs.run_tests == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        if: steps.changes.outputs.run_tests == 'true'
+        run: npm ci
+
+      - name: Run the unit tests
+        if: steps.changes.outputs.run_tests == 'true'
+        run: npm test

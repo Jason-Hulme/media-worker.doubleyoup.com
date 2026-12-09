@@ -37,9 +37,9 @@
 #     objects (write-side provisioning + migration of the existing sites) — but only
 #     PER SITE: an unmigrated site keeps serving from the shared bucket via the
 #     fallback, so migration does not have to be a big bang.
-#   • media.doubleyoup.com must be RE-ROUTED off its current direct-R2-custom-domain
-#     binding and ONTO this Worker (a zone change; per-slug flippable during migration).
-#     Until re-routed, the shared host keeps serving the single legacy bucket directly.
+#   • media.doubleyoup.com routes ONTO this Worker by a Workers route (done 2026-08-27).
+#     No media bucket may keep a direct R2 custom domain or r2.dev URL: it would skip
+#     the trash/ refusal and serve soft-deleted media publicly (hub#238).
 #
 # Onboarding a branded host (orchestrator, later): create the CF custom hostname +
 #   `wrangler kv key put --binding=HOSTMAP media.<customer> <slug>` (or via API).
@@ -53,7 +53,7 @@ compatibility_date = "2026-01-01"
 # in-zone host (app, every site, media.doubleyoup.com, status...) through this Worker
 # and 404 them. Branded hosts are attached out-of-band with a SPECIFIC per-hostname
 # Worker route (media.<customer>/*) — see recipes/branded-media.md. The shared host
-# media.doubleyoup.com stays on its own direct r2.dev path and is NOT routed here.
+# media.doubleyoup.com has its own Workers route, set in the zone (not in this file).
 
 [vars]
 SHARED_HOST = "media.doubleyoup.com"

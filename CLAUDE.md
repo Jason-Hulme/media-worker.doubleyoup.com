@@ -160,3 +160,6 @@ This is effectively a one-file Worker:
   back at a direct-R2 custom-domain binding) yourself — the route is a zone change
   owned by Jason, not part of a code deploy. A direct binding serves only the shared
   bucket, so every migrated site's media would 404.
+- Don't connect an R2 custom domain or an `r2.dev` URL to any media bucket. A
+  direct binding skips this Worker, so it serves soft-deleted `trash/` keys
+  publicly (hub#238).

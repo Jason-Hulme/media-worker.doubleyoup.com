@@ -36,8 +36,10 @@ other host. If the route is not matched (see the customer-DNS caveat below),
 traffic simply falls to the zone fallback origin `host.doubleyoup.com` and 404s —
 fail-safe, no platform impact.
 
-`media.doubleyoup.com` is intentionally NOT routed to this Worker; it stays on its
-own direct `r2.dev` custom-domain binding and is unaffected by any of this.
+`media.doubleyoup.com` reaches this Worker by its own Workers route (2026-08-27),
+not by a direct R2 custom-domain binding, and a branded route does not affect it.
+Never connect a media host straight to a bucket: a direct binding skips this
+Worker, so it serves soft-deleted `trash/` objects publicly (hub#238).
 
 ## First-ever deploy (done for the doubleyoup account)
 

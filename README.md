@@ -46,6 +46,16 @@ slug validation (so a branded host still pays its `HOSTMAP` read) and before the
 first R2 read: a trash request never reaches either the per-site or the shared
 bucket. See `isTrashRequest` in `src/index.js`.
 
+The refusal holds only for a host that this Worker serves. An R2 custom domain
+or an `r2.dev` public URL connected straight to a bucket serves every key with
+no check, so a deleted file stays public at
+`https://<that host>/trash/<date>/<slug>/<file>` (hub#238). So no media bucket
+that holds `trash/` (every `doubleyoup-media-<slug>` bucket once its site is cut
+over) may have a custom domain or a public `r2.dev` URL. Media hosts reach a
+bucket only through this Worker: the shared host and every branded or agency
+host by a Workers route or a Worker custom domain. The shared bucket gets no
+`trash/` (the soft-delete cutover accepts only per-site buckets).
+
 ## Bucket resolution (per-site first, shared-bucket fallback)
 
 Sites are migrated into their own bucket **one at a time**, so every request may try

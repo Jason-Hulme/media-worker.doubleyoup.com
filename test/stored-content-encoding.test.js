@@ -146,10 +146,19 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
   const concurrentRequests = 4;
 
   // Each stream sends its chunks, then waits for the gate, so all reads are in flight together.
+  // The gate opens when every stream has either reached it or been cancelled by a refusal.
+  // That is deterministic: a timer could open it before the last read reserved its budget.
   let openGate;
   const gate = new Promise((resolve) => {
     openGate = resolve;
   });
+  let settledStreams = 0;
+  function markStreamSettled() {
+    settledStreams += 1;
+    if (settledStreams === concurrentRequests) {
+      openGate();
+    }
+  }
   function slowObjectStream() {
     let chunksSent = 0;
     return new ReadableStream({
@@ -159,14 +168,17 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
           controller.enqueue(oneMebibyteChunk);
           return;
         }
+        markStreamSettled();
         await gate;
         controller.close();
+      },
+      cancel() {
+        markStreamSettled();
       },
     });
   }
   globalThis.fetch = async () =>
     encodedObjectResponse({ body: slowObjectStream(), contentLength: "1000" });
-  setTimeout(openGate, 50);
 
   const responses = await Promise.all(
     Array.from({ length: concurrentRequests }, () => worker.fetch(new Request(CSS_URL), ENV)),
@@ -183,7 +195,6 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
 
   // The reservations were released: a single read of the same size succeeds again.
   warnings = [];
-  openGate();
   globalThis.fetch = async () =>
     encodedObjectResponse({ body: slowObjectStream(), contentLength: "1000" });
   const afterwards = await worker.fetch(new Request(CSS_URL), ENV);

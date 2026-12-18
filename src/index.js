@@ -43,19 +43,15 @@
 // therefore only touch that one tenant's bucket, while this read path stays
 // single-credential.
 //
-// PREREQUISITES before this Worker is live (Jason / migration, gated — NOT done here):
-//   1. The Worker secrets R2_S3_KEY / R2_S3_SECRET and the R2_ACCOUNT_ID var must be set.
-//      That credential must become ACCOUNT-scoped (Object Read only) before the first
-//      per-site bucket goes live: today's deployed key is BUCKET-scoped to the shared
-//      bucket, which makes every primary (per-site) lookup an auth denial. The fallback
-//      keeps those sites serving, but a migrated site cannot be read until the key is
-//      swapped.
-//   2. The per-site buckets "doubleyoup-media-<slug>" must exist and hold the migrated
-//      objects (Phase 2 provisioning + Phase 3 migration) — per site, not all at once.
-//   3. media.doubleyoup.com must be RE-ROUTED off its current direct-R2-custom-domain
-//      binding and onto this Worker (a zone change; per-slug flippable during migration).
-//   This file targets that end state; it does NOT implement the shared-host-vs-Worker
-//   routing transition — that is a per-slug deploy/re-route step, not Worker logic.
+// Deployed state (see wrangler.toml and README.md for the full text):
+//   1. The read credential (R2_S3_KEY / R2_S3_SECRET, with R2_ACCOUNT_ID) is ACCOUNT-scoped
+//      and Object-Read-ONLY, in place since 2026-08-20. Do not rotate it to a bucket-scoped
+//      key: a bucket-scoped key makes every per-site read fail, and the fallback hides it.
+//   2. The per-site buckets "doubleyoup-media-<slug>" are provisioned per site, as each
+//      site migrates. A site that is not migrated yet answers 404 from its primary bucket
+//      and is served from the shared bucket.
+//   3. media.doubleyoup.com is served through a Workers route onto this Worker, since
+//      2026-08-27. A direct R2 custom-domain binding must not be attached to any media bucket.
 //
 // Conditional requests + Range: the client's Range / If-* headers are forwarded to
 // R2 AND included in the SigV4 signature (R2 can reject headers that affect the
@@ -132,13 +128,10 @@ const DEFAULT_SHARED_BUCKET = "doubleyoup-media";
 // Statuses from the PRIMARY (per-site) bucket that mean "this site may not be migrated
 // yet — go ask the shared bucket":
 //   • 404 — NoSuchBucket (bucket not provisioned) or NoSuchKey (object not migrated).
-//   • 401/403 — the read credential cannot see that bucket. This matters during the
-//     credential transition: today's deployed read key is BUCKET-scoped to the shared
-//     bucket, so probing a foreign bucket is an auth denial (R2 answers 403 for a
-//     bucket-scoped key hitting another bucket, and NoSuchBucket-style 404s in some
-//     paths — both are covered here). Treating auth denial on the PRIMARY as
-//     fall-through keeps every unmigrated site serving until the account-scoped
-//     Object-Read-only key is in place.
+//   • 401/403 — the read credential cannot see that bucket. The deployed read key is
+//     account-scoped, so a 401/403 on the primary means a broken credential or policy.
+//     It still falls through so an unmigrated site keeps serving, and the
+//     `fallback-auth-denied` log line makes the failure visible.
 // Deliberately NOT here: 5xx and every success status. A real upstream failure must
 // surface, not be masked by a second lookup that might 404.
 const FALLBACK_TRIGGER_STATUSES = new Set([401, 403, 404]);

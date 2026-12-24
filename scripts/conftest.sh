@@ -7,6 +7,10 @@
 #                                       workflow fixtures are collected and denied
 #   scripts/conftest.sh test --no-color plain output
 #
+# POLICY_TARGET_ROOT=<folder> reads the workflows from another checkout. The policies always come
+# from this script's own repo. scripts/policy-gate.sh uses it to check a PR's files with the base
+# branch's policies.
+#
 # Requires conftest 0.69.0 on PATH (CI installs the checksum-verified release).
 set -eu
 
@@ -96,5 +100,22 @@ fi
 
 # EVERY workflow and local composite action, not one named file: a workflow nobody remembered
 # to list here is exactly the one that would carry a tag-pinned action.
+POLICY_TARGET_ROOT=${POLICY_TARGET_ROOT:-.}
+# The target list is space-separated, so a file name with whitespace would split into paths that
+# do not exist and drop out of the check. Refuse it: a PR's files are the target in the policy gate.
+if [ -d "$POLICY_TARGET_ROOT/.github" ]; then
+  names_with_whitespace=$(find "$POLICY_TARGET_ROOT/.github" -path '*[[:space:]]*' -print | head -n 5)
+  if [ -n "$names_with_whitespace" ]; then
+    echo "Refusing to run: a file name under $POLICY_TARGET_ROOT/.github holds whitespace, which would split it into other paths:" >&2
+    echo "$names_with_whitespace" >&2
+    exit 1
+  fi
+fi
+WORKFLOW_TARGETS=$(workflow_targets_under "$POLICY_TARGET_ROOT")
+# An empty list would make conftest exit 0 having checked nothing.
+if [ -z "$WORKFLOW_TARGETS" ]; then
+  echo "No workflow files found in $POLICY_TARGET_ROOT/.github/workflows." >&2
+  exit 1
+fi
 # shellcheck disable=SC2086
-exec conftest test --policy "$POLICY_DIR" $(workflow_targets_under .) "$@"
+exec conftest test --policy "$POLICY_DIR" $WORKFLOW_TARGETS "$@"

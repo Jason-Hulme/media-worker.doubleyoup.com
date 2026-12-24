@@ -11,9 +11,10 @@
     "tail": "wrangler tail",
     "test": "node --test",
     "semgrep:test": "semgrep test .policy-as-code/.semgrep",
-    "semgrep:policy": "semgrep scan --config .policy-as-code/.semgrep --error --metrics=off",
+    "semgrep:policy": "semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0 --max-target-bytes 0 --no-git-ignore",
     "conftest": "sh scripts/conftest.sh",
-    "conftest:test": "sh scripts/conftest.sh verify"
+    "conftest:test": "sh scripts/conftest.sh verify",
+    "policy:gate-selftest": "sh scripts/policy-gate-selftest.sh"
   },
   "devDependencies": {
     "wrangler": "^4.55.0"

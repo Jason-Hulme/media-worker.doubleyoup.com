@@ -47,9 +47,13 @@ workflow_targets_under() {
   done
   if [ -d "$target_root/.github" ]; then
     action_files=$(find "$target_root/.github" -type f \( -name action.yml -o -name action.yaml \) | sort)
+    # Globbing is off for this word-split: a folder named like '[s]etup' must stay literal, or the
+    # clean 'setup' action gets listed twice and the glob-named action is never checked.
+    set -f
     for action_file in $action_files; do
       targets="$targets $action_file"
     done
+    set +f
   fi
   echo "$targets"
 }
@@ -76,12 +80,15 @@ check_bad_workflow_fixtures_fail() {
     esac
   done
   # Each fixture is checked alone: one run over all of them would pass when only one is denied.
+  # Globbing is off for this word-split, so a glob-named fixture is checked under its own name.
+  set -f
   for fixture_target in $fixture_targets; do
     if conftest test --no-color --policy "$POLICY_DIR" "$fixture_target" > /dev/null; then
       echo "FAIL: $fixture_target passed the workflow policy; it must be denied." >&2
       fixture_status=1
     fi
   done
+  set +f
   if [ "$fixture_status" -ne 0 ]; then
     return 1
   fi

@@ -1,2 +1,27 @@
-# Rule fixtures contain deliberate violations; semgrep test checks them separately.
-.policy-as-code/
+# Paths semgrep must not scan.
+#
+# A .semgrepignore file REPLACES semgrep's built-in default list, so the common entries are
+# repeated here on purpose.
+#
+# Every folder entry below holds files that are never tracked in git. The policy gate
+# (scripts/policy-gate.sh) fails when a file of the code under test sits under one of these
+# folders, so no folder here can become a hiding place for code.
+
+# Dependencies and local wrangler state
+node_modules/
+.wrangler/
+
+# Rule fixtures contain deliberate violations; `semgrep test` checks them separately. They are
+# listed one by one, not as the .policy-as-code/ folder, so any other file added there is still
+# scanned. A path with a slash in it is anchored at the repo root, so a file of the same name
+# elsewhere is still scanned. Add a new fixture here.
+.policy-as-code/.semgrep/dy-derived-slot-name.js
+.policy-as-code/.semgrep/dy-github-actions.test.yaml
+.policy-as-code/.semgrep/dy-media-response-headers.js
+.policy-as-code/.semgrep/dy-path-check-misses-single-dot-segment.js
+.policy-as-code/.semgrep/dy-r2-read-without-trash-check.js
+.policy-as-code/.semgrep/dy-semgrep-gate-size-skip.test.yaml
+.policy-as-code/.semgrep/dy-unquoted-file-list-to-policy-tool.sh
+
+# Semgrep's own default worth keeping
+.git/

@@ -697,9 +697,9 @@ async function readKeyFromSiteBuckets({ method, env, slug, key, clientHeaders, l
     // through the status===404 branch of buildClientResponse, so without this line a
     // per-site read credential that is missing/unscoped/revoked would look exactly
     // like "object doesn't exist" — a 60s-cached 404 with no signal in `wrangler
-    // tail`, indefinitely. Once the account-scoped read key is live a healthy
-    // MIGRATED site answers 200 from the primary, so a persistent stream of these
-    // warns is a genuine broken-credential alarm, not background noise.
+    // tail`, indefinitely. The read key is account-scoped, so a healthy MIGRATED site
+    // answers 200 from the primary; a persistent stream of these warns is a genuine
+    // broken-credential alarm, not background noise.
     if (primaryStatus === 401 || primaryStatus === 403) {
       console.warn(
         `[media-worker] fallback-auth-denied status=${primaryStatus} slug=${slug} ` +

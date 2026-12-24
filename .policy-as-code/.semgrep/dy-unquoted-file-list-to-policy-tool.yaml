@@ -1,0 +1,15 @@
+# Security review of media-worker#40. scripts/conftest.sh once passed the target's workflow list
+# unquoted to conftest. The shell then expanded glob characters in a file name, so a PR workflow named
+# `[c]i.yml` turned into `ci.yml`, and the real file was never checked by the base-branch policy gate.
+rules:
+  - id: dy-unquoted-file-list-to-policy-tool
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      A variable or command substitution is passed UNQUOTED to conftest or semgrep. The shell splits it and
+      expands glob characters, so a target file named like '[c]i.yml' turns into another path and drops out
+      of the policy check. Turn globbing off (set -f) and pass each path as its own quoted argument ("$@").
+    paths:
+      include:
+        - "*.sh"
+    pattern-regex: '(?m)^[ \t]*(?:exec[ \t]+)?(?:conftest|semgrep)[ \t][^\n]*[ \t]\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}(?=[ \t]|$)|[A-Za-z_][A-Za-z0-9_]*(?=[ \t]|$)|\()'

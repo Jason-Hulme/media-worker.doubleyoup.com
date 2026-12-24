@@ -1,0 +1,19 @@
+# hub#522 guard rule. The blocking scan must pass --max-target-bytes 0 (and --timeout 0): by default
+# semgrep skips a file over about 1 MB and still exits 0, so a PR can pad a file to hide a finding.
+#
+# status's version of this rule matches a JavaScript run('semgrep', [...]) call. This repo's gate is a
+# package.json script and a workflow `run:` line, so this rule is a generic line regex instead. It flags
+# any line that runs `semgrep scan` or `semgrep ci` without --max-target-bytes on the same line.
+rules:
+  - id: dy-semgrep-gate-size-skip
+    message: >-
+      A semgrep scan command must pass --max-target-bytes 0. By default semgrep skips files over about
+      1 MB and still exits 0, so a PR can pad a file to hide a finding from the gate (hub#522).
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "package.json"
+        - "/.github/workflows/"
+        - "*.test.yaml"
+    pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep\s+(?:scan|ci)\b[^\n]*$

@@ -11,7 +11,7 @@
     "tail": "wrangler tail",
     "test": "node --test",
     "semgrep:test": "semgrep test .policy-as-code/.semgrep",
-    "semgrep:policy": "semgrep scan --config .policy-as-code/.semgrep --error --metrics=off",
+    "semgrep:policy": "semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0 --max-target-bytes 0",
     "conftest": "sh scripts/conftest.sh",
     "conftest:test": "sh scripts/conftest.sh verify"
   },

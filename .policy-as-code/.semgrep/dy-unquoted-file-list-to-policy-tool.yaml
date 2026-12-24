@@ -1,6 +1,6 @@
-# Security review of media-worker#40. An unquoted file list passed to conftest or semgrep is
-# glob-expanded by the shell: a workflow named like '[c]i.yml' turns into another path and drops
-# out of the policy check. The rule flags the unquoted $VAR or $(...) argument on the same line.
+# Security review of media-worker#40. scripts/conftest.sh once passed the target's workflow list
+# unquoted to conftest. The shell then expanded glob characters in a file name, so a PR workflow named
+# `[c]i.yml` turned into `ci.yml`, and the real file was never checked by the base-branch policy gate.
 rules:
   - id: dy-unquoted-file-list-to-policy-tool
     languages: [generic]

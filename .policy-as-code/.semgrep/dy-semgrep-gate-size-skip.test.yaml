@@ -1,0 +1,21 @@
+# Fixture for dy-semgrep-gate-size-skip.yaml (hub#522). semgrep test reads it; nothing runs it.
+# A scan line without --max-target-bytes is a finding, so each such line is marked ruleid.
+# The `semgrep test` line and the scan line with the flag are ok.
+scripts:
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
+
+  # ok: dy-semgrep-gate-size-skip
+  semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --max-target-bytes 0 --metrics=off
+
+  # ok: dy-semgrep-gate-size-skip
+  semgrep:test: semgrep test .policy-as-code/.semgrep
+
+jobs:
+  scan:
+    steps:
+      # ruleid: dy-semgrep-gate-size-skip
+      - run: semgrep ci --config auto
+
+      # ok: dy-semgrep-gate-size-skip
+      - run: semgrep ci --config auto --max-target-bytes 0

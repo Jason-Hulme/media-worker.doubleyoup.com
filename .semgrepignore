@@ -20,6 +20,7 @@ node_modules/
 .policy-as-code/.semgrep/dy-media-response-headers.js
 .policy-as-code/.semgrep/dy-path-check-misses-single-dot-segment.js
 .policy-as-code/.semgrep/dy-r2-read-without-trash-check.js
+.policy-as-code/.semgrep/dy-semgrep-gate-size-skip.test.yaml
 
 # Semgrep's own default worth keeping
 .git/

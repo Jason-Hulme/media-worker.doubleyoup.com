@@ -1,0 +1,15 @@
+# Security review of media-worker#40. An unquoted file list passed to conftest or semgrep is
+# glob-expanded by the shell: a workflow named like '[c]i.yml' turns into another path and drops
+# out of the policy check. The rule flags the unquoted $VAR or $(...) argument on the same line.
+rules:
+  - id: dy-unquoted-file-list-to-policy-tool
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      A variable or command substitution is passed UNQUOTED to conftest or semgrep. The shell splits it and
+      expands glob characters, so a target file named like '[c]i.yml' turns into another path and drops out
+      of the policy check. Turn globbing off (set -f) and pass each path as its own quoted argument ("$@").
+    paths:
+      include:
+        - "*.sh"
+    pattern-regex: '(?m)^[ \t]*(?:exec[ \t]+)?(?:conftest|semgrep)[ \t][^\n]*[ \t]\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}(?=[ \t]|$)|[A-Za-z_][A-Za-z0-9_]*(?=[ \t]|$)|\()'

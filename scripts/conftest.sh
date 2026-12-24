@@ -96,5 +96,11 @@ fi
 
 # EVERY workflow and local composite action, not one named file: a workflow nobody remembered
 # to list here is exactly the one that would carry a tag-pinned action.
+# The target list is word-split on purpose, but globbing is off: a workflow named like '[c]i.yml'
+# must reach conftest as that literal name, not as the file 'ci.yml' that the glob matches.
+workflow_targets=$(workflow_targets_under .)
+set -f
 # shellcheck disable=SC2086
-exec conftest test --policy "$POLICY_DIR" $(workflow_targets_under .) "$@"
+set -- --policy "$POLICY_DIR" $workflow_targets "$@"
+set +f
+exec conftest test "$@"

@@ -4,22 +4,18 @@ How a customer's `media.<their-domain>` serves a site's R2 media through this
 Worker, on doubleyoup's **shared** `doubleyoup.com` Cloudflare zone. Worked example:
 `media.rareepicgamer.zone` → slug `rareepicgamer-19f933`.
 
-## Current state (bucket model)
+## Current state (per-site buckets, with fallback)
 
-The platform still runs the ONE shared bucket `doubleyoup-media` with keys
-`<slug>/<path>` — the per-site `doubleyoup-media-<slug>` buckets the H1 code targets
-do not exist yet for these sites. The Worker no longer *pins* to the shared bucket:
-it tries `doubleyoup-media-<slug>` first and falls back to the shared bucket
+The Worker tries `doubleyoup-media-<slug>` first and falls back to the shared bucket
 (`wrangler.toml [vars] MEDIA_BUCKET = "doubleyoup-media"`) on a 404/401/403, so a
 site can be migrated on its own without a Worker deploy. Keep that var until EVERY
 site is migrated. The `<slug>/<path>` key scheme is identical in both buckets.
 
-Read credential = the **shared platform R2 key** (bucket-scoped to
-`doubleyoup-media`, NOT read-only), held as Worker secrets `R2_S3_KEY` /
-`R2_S3_SECRET` (+ `R2_ACCOUNT_ID`). Because it is bucket-scoped, every per-site probe
-is denied and the fallback answers — correct today, but **a migrated site cannot be
-read until an ACCOUNT-scoped, Object-Read-ONLY R2 token replaces it** (`wrangler
-secret put` both values). Do that before migrating any site's media.
+Read credential = Worker secrets `R2_S3_KEY` / `R2_S3_SECRET` (+ `R2_ACCOUNT_ID`),
+an **ACCOUNT-scoped, Object-Read-ONLY** R2 key (since 2026-08-20). It reads the shared
+bucket and every per-site bucket. Do not replace it with a bucket-scoped key: every
+per-site probe would be denied and the fallback would hide it. If a migrated site
+404s or 500s, check this key first.
 
 ## Why a SPECIFIC route, never `*/*`
 
@@ -192,9 +188,9 @@ it was run.
 
 ## Follow-ons
 
-- Mint an ACCOUNT-scoped, Object-Read-ONLY R2 token; re-`secret put`
-  `R2_S3_KEY`/`R2_S3_SECRET` (today the Worker holds the shared platform R2 key,
-  bucket-scoped). **Blocks per-site bucket migration** — see "Current state" above.
+- Rotating the read key: mint a new ACCOUNT-scoped, Object-Read-ONLY R2 token and
+  re-`secret put` `R2_S3_KEY`/`R2_S3_SECRET`. Do not use a bucket-scoped key (see
+  "Current state" above).
 - Fold KV-entry + custom-hostname + route creation + the post-flip php-fpm reload
   into the orchestrator's domain automation so branded media onboards (and flips)
   with the site's other custom domains. (`Workers Routes:Edit` is now on the token.)

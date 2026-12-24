@@ -13,14 +13,14 @@
 # R2_ACCOUNT_ID is a secret (not a committed var) purely to keep account ids out of
 # the repo; the code reads env.R2_ACCOUNT_ID whether it's a var or a secret.
 #
-# READ CREDENTIAL — MUST BE ACCOUNT-SCOPED BEFORE THE FIRST PER-SITE BUCKET GOES LIVE.
-# TODAY the deployed key is the SHARED platform R2 key: BUCKET-scoped to
-# "doubleyoup-media" and not read-only. With that key the per-site (primary) lookup is
-# an auth denial for every slug, which the fallback absorbs — so the Worker keeps
-# serving, but NO migrated site can be read until the key is swapped. Required before
-# per-site buckets go live: mint an ACCOUNT-scoped, Object-Read-ONLY R2 token (it must
-# be able to read the shared bucket AND every "doubleyoup-media-<slug>" bucket) and
-# re-`secret put` R2_S3_KEY / R2_S3_SECRET.
+# READ CREDENTIAL — ACCOUNT-SCOPED, OBJECT-READ-ONLY (since 2026-08-20).
+# The deployed key can read the shared bucket AND every "doubleyoup-media-<slug>" bucket.
+# Do NOT replace it with a bucket-scoped key: with one, every per-site (primary) lookup
+# is an auth denial, which the fallback absorbs, so the Worker keeps serving but a
+# migrated site returns 404/500 with no error at the edge. Check this key first when a
+# migrated site 404s or 500s. Rotating it means minting a new ACCOUNT-scoped,
+# Object-Read-ONLY R2 token (it must read the shared bucket AND every per-site bucket)
+# and re-`secret put` R2_S3_KEY / R2_S3_SECRET.
 #
 # Deploy (needs wrangler auth to the doubleyoup Cloudflare account):
 #   1. wrangler kv namespace create HOSTMAP        # copy the id below (once per account)
@@ -30,14 +30,10 @@
 #      zone; set the fallback origin + attach custom hostnames to this Worker so
 #      media.<customer> requests hit it.
 #
-# PREREQUISITES / gated (Jason — NOT done by the Phase-1 code change):
-#   • An ACCOUNT-scoped Object-Read-only R2 credential (see above) before the first
-#     per-site bucket goes live.
-#   • The per-site buckets "doubleyoup-media-<slug>" must exist and hold the migrated
-#     objects (write-side provisioning + migration of the existing sites) — but only
-#     PER SITE: an unmigrated site keeps serving from the shared bucket via the
-#     fallback, so migration does not have to be a big bang.
-#   • media.doubleyoup.com routes ONTO this Worker by a Workers route (done 2026-08-27).
+# PER SITE (no big bang):
+#   • The per-site buckets "doubleyoup-media-<slug>" hold a site's migrated objects.
+#     An unmigrated site keeps serving from the shared bucket via the fallback.
+#   • media.doubleyoup.com routes ONTO this Worker by a Workers route (since 2026-08-27).
 #     No media bucket may keep a direct R2 custom domain or r2.dev URL: it would skip
 #     the trash/ refusal and serve soft-deleted media publicly (hub#238).
 #

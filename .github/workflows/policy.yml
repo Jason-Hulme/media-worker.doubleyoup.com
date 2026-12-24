@@ -30,12 +30,16 @@
 # `npm run conftest`, and `npm run policy:gate-selftest` for the base-branch property.
 name: Policy as code
 
+# No `workflow_dispatch` on purpose (media-worker#45, the same as scanner). A dispatch runs in the
+# default branch's cache scope, and CodeQL (actions/cache-poisoning/poisonable-step) flags every
+# step after the `target/` checkout for that event, because the checkout's ref names the PR head.
+# A dispatch also adds a SECOND check run named `policy` on the same SHA, beside the PR's runs.
+# To retry a run, use "Re-run jobs": a re-run keeps its original event.
 on:
   pull_request_target:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read

@@ -43,15 +43,15 @@
 // therefore only touch that one tenant's bucket, while this read path stays
 // single-credential.
 //
-// Deployment state (see README.md and CLAUDE.md for the full picture):
-//   1. The Worker secrets R2_S3_KEY / R2_S3_SECRET and the R2_ACCOUNT_ID var must be set.
-//      The deployed read key is ACCOUNT-scoped and Object-Read-ONLY (set 2026-08-20). It
-//      reads the shared bucket and every per-site bucket. If a migrated site returns 404 or
-//      500, check this key first.
-//   2. The per-site buckets "doubleyoup-media-<slug>" hold the migrated objects, one site
-//      at a time. A site with no per-site bucket or object is served by the fallback.
-//   3. media.doubleyoup.com is served through a Workers route onto this Worker (2026-08-27),
-//      not a direct-R2 custom-domain binding. Per-slug routing is not Worker logic.
+// Deployed state (see wrangler.toml and README.md for the full text):
+//   1. The read credential (R2_S3_KEY / R2_S3_SECRET, with R2_ACCOUNT_ID) is ACCOUNT-scoped
+//      and Object-Read-ONLY, in place since 2026-08-20. Do not rotate it to a bucket-scoped
+//      key: a bucket-scoped key makes every per-site read fail, and the fallback hides it.
+//   2. The per-site buckets "doubleyoup-media-<slug>" are provisioned per site, as each
+//      site migrates. A site that is not migrated yet answers 404 from its primary bucket
+//      and is served from the shared bucket.
+//   3. media.doubleyoup.com is served through a Workers route onto this Worker, since
+//      2026-08-27. A direct R2 custom-domain binding must not be attached to any media bucket.
 //
 // Conditional requests + Range: the client's Range / If-* headers are forwarded to
 // R2 AND included in the SigV4 signature (R2 can reject headers that affect the
@@ -129,10 +129,9 @@ const DEFAULT_SHARED_BUCKET = "doubleyoup-media";
 // yet — go ask the shared bucket":
 //   • 404 — NoSuchBucket (bucket not provisioned) or NoSuchKey (object not migrated).
 //   • 401/403 — the read credential cannot see that bucket. The deployed read key is
-//     account-scoped (2026-08-20), so this should not happen for a healthy site. It is
-//     still a fall-through trigger: a bucket-scoped key or a missing grant would answer
-//     403 for a foreign bucket, and treating that auth denial as "not migrated" keeps
-//     the site serving. The fallback-auth-denied warn below makes such a failure visible.
+//     account-scoped, so a 401/403 on the primary means a broken credential or policy.
+//     It still falls through so an unmigrated site keeps serving, and the
+//     `fallback-auth-denied` log line makes the failure visible.
 // Deliberately NOT here: 5xx and every success status. A real upstream failure must
 // surface, not be masked by a second lookup that might 404.
 const FALLBACK_TRIGGER_STATUSES = new Set([401, 403, 404]);

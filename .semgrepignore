@@ -21,6 +21,7 @@ node_modules/
 .policy-as-code/.semgrep/dy-path-check-misses-single-dot-segment.js
 .policy-as-code/.semgrep/dy-r2-read-without-trash-check.js
 .policy-as-code/.semgrep/dy-semgrep-gate-size-skip.test.yaml
+.policy-as-code/.semgrep/dy-unquoted-file-list-to-policy-tool.sh
 
 # Semgrep's own default worth keeping
 .git/

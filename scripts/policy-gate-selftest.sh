@@ -142,6 +142,13 @@ new_target
 add_conftest_violation
 run_case fail "a workflow violation fails"
 
+# A workflow named with glob characters next to the clean ci.yml: an unquoted file list would expand
+# `[c]i.yml` to `ci.yml`, check ci.yml twice and never read the violation.
+new_target
+add_conftest_violation
+mv "$TARGET/.github/workflows/selftest-violation.yml" "$TARGET/.github/workflows/[c]i.yml"
+run_case fail "a workflow violation still fails when its file name is a glob pattern that matches ci.yml"
+
 new_target
 add_conftest_violation
 for policy_file in "$TARGET"/.policy-as-code/.conftest/workflows/*.rego; do

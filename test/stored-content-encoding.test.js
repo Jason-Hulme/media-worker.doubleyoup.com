@@ -146,17 +146,16 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
   const concurrentRequests = 4;
 
   // Each stream sends its chunks, then waits for the gate, so all reads are in flight together.
-  // The gate opens once every stream has either reached it or been cancelled by a busy refusal.
-  // A fixed timer is not enough: on a loaded box a request can reach its first read after the
-  // timer fired, so the earlier reads release their budget before it asks for any.
+  // The gate opens when every stream has either reached it or been cancelled by a refusal.
+  // That is deterministic: a timer could open it before the last read reserved its budget.
   let openGate;
   const gate = new Promise((resolve) => {
     openGate = resolve;
   });
-  let streamsSettled = 0;
+  let settledStreams = 0;
   function markStreamSettled() {
-    streamsSettled += 1;
-    if (streamsSettled === concurrentRequests) {
+    settledStreams += 1;
+    if (settledStreams === concurrentRequests) {
       openGate();
     }
   }
@@ -180,13 +179,10 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
   }
   globalThis.fetch = async () =>
     encodedObjectResponse({ body: slowObjectStream(), contentLength: "1000" });
-  // Safety net only: if a stream never settles, fail on the assertions instead of hanging.
-  const safetyTimer = setTimeout(openGate, 5000);
 
   const responses = await Promise.all(
     Array.from({ length: concurrentRequests }, () => worker.fetch(new Request(CSS_URL), ENV)),
   );
-  clearTimeout(safetyTimer);
 
   const busyResponses = responses.filter((response) => response.status === 500);
   const servedResponses = responses.filter((response) => response.status === 200);
@@ -199,7 +195,6 @@ test("concurrent encoded reads past the isolate buffer budget: extra requests ge
 
   // The reservations were released: a single read of the same size succeeds again.
   warnings = [];
-  openGate();
   globalThis.fetch = async () =>
     encodedObjectResponse({ body: slowObjectStream(), contentLength: "1000" });
   const afterwards = await worker.fetch(new Request(CSS_URL), ENV);

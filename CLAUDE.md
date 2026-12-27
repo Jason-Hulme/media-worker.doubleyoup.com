@@ -73,6 +73,13 @@ This is effectively a one-file Worker:
   buffer budget shared by concurrent reads
   (`reason=decode-failed|empty-body|too-large|busy`, hub#585); that request gets a 500, never an empty 200 with the immutable cache.
 
+- **R2 reads never use the edge cache (doubleyoup#239).** `fetchObjectFromBucket` sends
+  every signed read with `cache: R2_READ_CACHE_MODE` (`"no-store"`), so a delete, replace or
+  rename takes effect at the media host on the next request. The one-year immutable
+  `Cache-Control` on a 200 is for browsers only; a browser that already downloaded a file
+  can keep it for up to a year and nothing recalls it. Cost: one R2 read per Worker request.
+  `compatibility_date` must stay 2024-11-11 or later (`test/compatibility-date.test.js`).
+
 - **R2 key scheme is always `<slug>/<path>`, never anything else.** Shared-host
   requests already have the slug as the path's first segment (key = raw path);
   branded-host requests get the slug prepended after a `HOSTMAP` lookup. Don't

@@ -44,10 +44,13 @@ function hostmapWith({ hostSlug = null, migratedSlugs = [] } = {}) {
 }
 
 // Queue one canned R2 response per expected upstream attempt, in order.
+// Every upstream read must bypass the edge cache (doubleyoup#239), so every handler test in
+// this file checks it on every call.
 function stubUpstream(responses) {
   const queue = [...responses];
   globalThis.fetch = async (url, init) => {
-    upstreamCalls.push({ url, method: init.method, headers: init.headers });
+    upstreamCalls.push({ url, method: init.method, headers: init.headers, cache: init.cache });
+    assert.equal(init.cache, "no-store", `upstream read to ${url} must not use the edge cache`);
     assert.ok(queue.length > 0, `unexpected extra upstream request to ${url}`);
     return queue.shift();
   };
@@ -610,4 +613,39 @@ test("a plain shared-host miss makes no live-key read", async () => {
 
   assert.equal(response.status, 404);
   assert.equal(upstreamCalls.length, 2);
+});
+
+// doubleyoup#239: the R2 read must never use the edge cache, or a soft-deleted object keeps
+// serving from a cached copy of R2's old 200.
+test("a deleted object is a 404 on the next request", async () => {
+  const migratedEnv = { ...ENV, HOSTMAP: hostmapWith({ migratedSlugs: [SLUG] }) };
+  stubUpstream([objectResponse(200), s3ErrorResponse(404, "NoSuchKey")]);
+
+  const beforeDelete = await worker.fetch(sharedHostRequest(), migratedEnv);
+  assert.equal(beforeDelete.status, 200);
+  assert.equal(upstreamCalls.length, 1);
+
+  const afterDelete = await worker.fetch(sharedHostRequest(), migratedEnv);
+  assert.equal(afterDelete.status, 404);
+  assert.equal(afterDelete.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(upstreamCalls.length, 2, "one upstream call per request");
+
+  for (const call of upstreamCalls) {
+    assert.equal(call.cache, "no-store");
+  }
+});
+
+test("a 200 still carries the one-year immutable cache for browsers", async () => {
+  for (const method of ["GET", "HEAD"]) {
+    upstreamCalls = [];
+    stubUpstream([objectResponse(200)]);
+
+    const request = new Request(`https://media.doubleyoup.com/${SLUG}/${OBJECT_PATH}`, { method });
+    const response = await worker.fetch(request, ENV);
+
+    assert.equal(response.status, 200, method);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=31536000, immutable", method);
+    assert.equal(upstreamCalls.length, 1, method);
+    assert.equal(upstreamCalls[0].cache, "no-store", method);
+  }
 });

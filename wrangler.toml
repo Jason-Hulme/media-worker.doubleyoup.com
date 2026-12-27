@@ -42,6 +42,7 @@
 
 name = "doubleyoup-media"
 main = "src/index.js"
+# Must stay 2024-11-11 or later: from that date the runtime accepts the fetch `cache` option that the R2 read uses (doubleyoup#239).
 compatibility_date = "2026-01-01"
 
 # No [[routes]] / no `route` here on purpose: this deploy publishes to workers.dev

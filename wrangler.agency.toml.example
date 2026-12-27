@@ -18,6 +18,7 @@
 
 name = "doubleyoup-media"
 main = "src/index.js"
+# Must stay 2024-11-11 or later: from that date the runtime accepts the fetch `cache` option that the R2 read uses (doubleyoup#239).
 compatibility_date = "2026-01-01"
 
 # Custom domain on the agency's zone. A Worker custom domain makes Cloudflare create the DNS record and the

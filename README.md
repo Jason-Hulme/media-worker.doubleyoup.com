@@ -46,6 +46,16 @@ slug validation (so a branded host still pays its `HOSTMAP` read) and before the
 first R2 read: a trash request never reaches either the per-site or the shared
 bucket. See `isTrashRequest` in `src/index.js`.
 
+Cache contract (doubleyoup#239): a delete, replace or rename takes effect at the
+media host on the next request. The Worker sends every R2 read with
+`cache: "no-store"`, so the edge never serves a cached copy of an R2 answer. The
+one-year immutable `Cache-Control` on a 200 is for browsers only: a browser that
+already downloaded the file can keep it for up to one year, and the platform
+cannot recall it. The cost is one R2 read per Worker request (two for a site that
+is not migrated). `compatibility_date` must stay 2024-11-11 or later, the date
+from which the runtime accepts the fetch `cache` option
+(`test/compatibility-date.test.js`).
+
 The refusal holds only for a host that this Worker serves. An R2 custom domain
 or an `r2.dev` public URL connected straight to a bucket serves every key with
 no check, so a deleted file stays public at

@@ -89,7 +89,11 @@ Step numbers match the diagram and the order in `fetch()` in `src/index.js`.
    `Range`/`If-Match`/`If-None-Match`/`If-Modified-Since`/`If-Unmodified-Since`
    headers are both forwarded to R2 AND included in the signature (R2 can reject
    response-affecting headers that arrive unsigned), so R2 applies the HTTP
-   conditional/range semantics itself. There is **no static R2 binding**.
+   conditional/range semantics itself. There is **no static R2 binding**. Every R2
+   read is sent with `cache: "no-store"` (`R2_READ_CACHE_MODE`, doubleyoup#239), so
+   the edge never keeps a copy of an R2 answer: a delete, replace or rename takes
+   effect on the next request. Cost: one R2 read per Worker request (two for an
+   unmigrated site).
 
    There are at most **two bucket attempts per request**, primary always first.
    If the primary answers **404** (bucket/object not migrated yet) or **401/403** (the
@@ -118,7 +122,9 @@ Step numbers match the diagram and the order in `fetch()` in `src/index.js`.
    upstream `etag`, a `content-type` (from R2's stored content-type or a fallback
    table keyed on file extension, `EXT_CONTENT_TYPES`), `accept-ranges: bytes`,
    `access-control-expose-headers`, and a `cache-control` (upstream's, else `public,
-   max-age=31536000, immutable`).
+   max-age=31536000, immutable`). That long `cache-control` is for browsers only: R2
+   reads skip the edge cache (step 8), and a browser that already downloaded a file
+   can keep it for up to one year, which the platform cannot recall (doubleyoup#239).
 
    A GET whose upstream 200/206 carries a stored `Content-Encoding` (not `identity`)
    is not streamed (hub#585). The Workers runtime decodes such a body inside
@@ -157,6 +163,11 @@ trash request still costs its `HOSTMAP` read, and an unmapped host or a bad slug
 a 404 before the gate runs. It runs before the first R2 read, so a trash request
 never reaches either bucket. Tests: `test/bucket-selection.test.js` and
 `test/fallback-flow.test.js`.
+
+Cache contract (doubleyoup#239): a delete, replace or rename takes effect at the
+media host on the next request, because R2 reads never use the edge cache (step 8).
+A browser that already downloaded the file can keep it for up to one year, and the
+platform cannot recall it. The cost is one R2 read per Worker request.
 
 ## Bindings
 
@@ -197,5 +208,6 @@ This Worker is the read side of a write path owned entirely elsewhere:
 No database, no in-memory state across requests — every request is fully
 resolved from the incoming `Host`/path plus a single KV read (branded hosts
 only) and one or two R2 reads (primary, then the fallback when it applies).
-Nothing here persists between invocations except whatever Cloudflare's own edge
-cache does independently of this code.
+Nothing here persists between invocations. The R2 reads use `cache: "no-store"`,
+so no edge-cached R2 answer outlives a delete (doubleyoup#239); only browsers keep
+copies, under the `cache-control` the response sends.

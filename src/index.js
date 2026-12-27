@@ -7,6 +7,11 @@
 // request whose resolved key or site path starts with "trash/" is refused with
 // the plain 404 (short negative cache) BEFORE the first R2 read — a deleted
 // file must not stay public. Same refusal on the shared host and branded hosts.
+// Cache contract (doubleyoup#239): every R2 read is sent with cache "no-store"
+// (R2_READ_CACHE_MODE), so no edge-cached copy of an R2 answer exists. A delete,
+// replace or rename takes effect at the media host on the next request. The one-year
+// immutable Cache-Control on a 200 is for browsers only: a browser that already
+// downloaded a file can keep it until its own copy expires, and nothing can recall it.
 //
 // Slug + key resolution:
 //   • shared host (SHARED_HOST): the first path segment is either the slug or the
@@ -59,6 +64,11 @@
 // returns the 200/206/304/412 we map straight back to the client.
 
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+// doubleyoup#239: the cache mode of the signed R2 subrequest. Objects carry a stored one-year
+// immutable Cache-Control, so without this the edge could cache R2's 200 and keep serving a
+// soft-deleted (moved to trash/) or replaced object. The Worker must see R2's current answer
+// on every request. Needs compatibility_date 2024-11-11 or later (fetch `cache` option).
+const R2_READ_CACHE_MODE = "no-store";
 const NOT_FOUND_CACHE = "public, max-age=60"; // small + cacheable, so a bad/unknown
 // path or host doesn't hammer KV/R2 on every repeat request.
 // A response served from the LIVE key for a staging "sg-<slug>/<path>" URL. Short, not
@@ -482,7 +492,7 @@ async function fetchObjectFromBucket({ method, env, bucket, key, clientHeaders }
     clientHeaders,
   });
 
-  return fetch(signed.url, { method, headers: signed.headers });
+  return fetch(signed.url, { method, headers: signed.headers, cache: R2_READ_CACHE_MODE });
 }
 
 // Translate the R2 S3 response into the exact response shape the old R2-binding
@@ -675,17 +685,18 @@ async function readKeyFromSiteBuckets({ method, env, slug, key, clientHeaders, l
 
   // COST: for a site that has NOT been migrated yet this is one extra upstream
   // round-trip per request that reaches the Worker (the primary 404s/403s first).
-  // Accepted: it is a same-datacentre R2 request and repeat hits are absorbed by the
-  // long immutable Cache-Control on the eventual 200. The "migrated:<slug>" KV flag
-  // below is read ONLY on such a primary miss, never on a primary 200, so a migrated
-  // site's normal traffic pays no KV read.
+  // Accepted: it is a same-datacentre R2 request. R2 reads never use the edge cache
+  // (R2_READ_CACHE_MODE), so every request that reaches the Worker costs one R2 read
+  // (two for an unmigrated site); the long immutable Cache-Control on the eventual 200
+  // absorbs repeat hits in the BROWSER only. The "migrated:<slug>" KV flag below is
+  // read ONLY on such a primary miss, never on a primary 200, so a migrated site's
+  // normal traffic pays no KV read.
   //
-  // The response cache is keyed on the PUBLIC url (media host + <slug>/<path>), never
-  // on which bucket answered — the same key holds byte-identical objects in both
-  // buckets — so migrating a site mid-cache cannot serve one site's object for
-  // another's URL. The only staleness window is the 60s negative cache: a 404 that
-  // was cached just before the object landed in the per-site bucket can persist for
-  // up to NOT_FOUND_CACHE.
+  // Browser caches are keyed on the PUBLIC url (media host + <slug>/<path>), never on
+  // which bucket answered — the same key holds byte-identical objects in both buckets —
+  // so migrating a site cannot serve one site's object for another's URL. A browser
+  // that cached a 404 just before the object landed in the per-site bucket keeps it
+  // for up to NOT_FOUND_CACHE.
   if (fallbackBucket !== undefined && shouldFallbackToSharedBucket(upstream.status)) {
     const primaryStatus = upstream.status;
 

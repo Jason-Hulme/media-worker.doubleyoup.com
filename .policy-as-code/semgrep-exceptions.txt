@@ -1,0 +1,17 @@
+# Reviewed exceptions to the policy gate's semgrep run (media-worker#48).
+#
+# The gate (scripts/policy-gate.sh) scans the code under test with --disable-nosem, so an inline
+# `nosemgrep` comment there skips nothing: a PR could otherwise hide its own finding with one. The gate
+# reads THIS file from the base branch, so a new exception takes effect only after it is merged, and a
+# change here goes through the policy review (policy-change -> Jason). The one exception is the release
+# PR (dev into main in this repository): there the gate reads dev's copy of this file and prints the
+# lines that main lacks.
+#
+# One line per finding: <rule id> <repo-relative path> <sha256 of the matched text>
+# The line covers one finding of that rule in that file with exactly that matched text. An edit of the
+# matched text, a copy of it, or a move to another file needs a new line. The gate prints the line for
+# each finding that no exception covers. Keep the inline nosemgrep comment next to the code too: it holds
+# the reason, and the local `npm run semgrep:policy` honours it.
+
+# The gate workflow checks out the PR head as data only (see the nosemgrep reason in policy.yml).
+dy-gha-target-code-checkout .github/workflows/policy.yml df4b75bd6d7e4e1554f8191556d704a6021f3587a47942f697edbeeb0a875016

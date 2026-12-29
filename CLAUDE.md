@@ -100,6 +100,13 @@ This is effectively a one-file Worker:
   every tenant shares the shared host's origin, and the active-type list is a blocklist.
 - **Only `siteSlugFromPrefixSegment()` maps an `sg-` prefix** (policy rule
   `dy-derived-slot-name`).
+- **A policy finding is fixed in the code, not with a `nosemgrep` comment.** The policy gate
+  (`scripts/policy-gate.sh`) scans with `--disable-nosem`, so an inline comment skips
+  nothing there. First change the code so the rule passes. If that is not possible, stop
+  with a decision point and give the exception line that the gate printed. An exception
+  also needs a line in `.policy-as-code/semgrep-exceptions.txt` (rule id, path, sha256 of
+  the matched text), and that line must be on the base branch first. Keep the inline
+  `nosemgrep` comment with the reason too: the local `npm run semgrep:policy` honours it.
 - Content-type is read from the S3 response's `content-type` first;
   `EXT_CONTENT_TYPES` in `src/index.js` is only a fallback for objects stored
   without a content-type.

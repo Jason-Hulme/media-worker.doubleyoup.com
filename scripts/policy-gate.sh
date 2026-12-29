@@ -33,7 +33,7 @@ if [ "$GATE_ROOT" = "$TARGET_ROOT" ]; then
   exit 2
 fi
 
-for tool in semgrep conftest; do
+for tool in semgrep conftest python3; do
   if ! command -v "$tool" > /dev/null 2>&1; then
     echo "$tool is not on PATH." >&2
     exit 127
@@ -94,7 +94,44 @@ cp -- "$GATE_ROOT/.semgrepignore" "$TARGET_ROOT/.semgrepignore"
 # that file and still exits 0, which would let a violation through a gate that looks green.
 # --no-git-ignore: in a git folder, semgrep also skips the untracked files that the target's own
 # .gitignore names, and a PR can edit that file. The gate's .semgrepignore is the only ignore list.
-(cd "$TARGET_ROOT" && semgrep scan --config "$GATE_SEMGREP_RULES" --error --metrics=off --timeout 0 --max-target-bytes 0 --no-git-ignore) || WORST_STATUS=1
+# --disable-nosem: an inline nosemgrep comment is text in the code under test, so a PR could hide its own
+# finding with one (media-worker#48). Every finding is reported, and semgrep-findings-check.py passes only
+# those that the exceptions file names.
+# --strict: a file that semgrep cannot parse was not checked by the rules for its language. With --strict
+# semgrep exits 2 on such an error, and the findings check also fails on every error in the report.
+SEMGREP_REPORT=$(mktemp)
+trap 'rm -f -- "$SEMGREP_REPORT"' EXIT
+semgrep_status=0
+(cd "$TARGET_ROOT" && semgrep scan --config "$GATE_SEMGREP_RULES" --error --strict --disable-nosem --metrics=off --timeout 0 --max-target-bytes 0 --no-git-ignore --json-output="$SEMGREP_REPORT") || semgrep_status=$?
+# With --error, exit 1 means "findings": the excepted ones are always there, so the findings check below
+# decides. Any other non-zero exit is a semgrep failure (a parse error under --strict, a bad rule).
+if [ "$semgrep_status" -ne 0 ] && [ "$semgrep_status" -ne 1 ]; then
+  echo "The semgrep run of the target exited $semgrep_status: it could not check every file (see the errors above)." >&2
+  WORST_STATUS=1
+fi
+
+# The exceptions come from the gate (the base branch), so a PR cannot except its own finding. The one
+# exception is the release PR (dev into main, same repository): main's file lacks every line approved
+# since the last release, and each line in dev already passed the policy review on its way into dev.
+# policy.yml sets POLICY_EXCEPTIONS_FROM_TARGET to 1 for that PR only. Any other value, "true" included,
+# keeps the gate's file.
+GATE_EXCEPTIONS_FILE="$GATE_ROOT/.policy-as-code/semgrep-exceptions.txt"
+EXCEPTIONS_FILE="$GATE_EXCEPTIONS_FILE"
+if [ "${POLICY_EXCEPTIONS_FROM_TARGET:-0}" = "1" ]; then
+  EXCEPTIONS_FILE="$TARGET_ROOT/.policy-as-code/semgrep-exceptions.txt"
+  echo "--- exceptions new in this release (in the target's exceptions file, not in the gate's)"
+  # The exception lines without comments and blank lines, the same way semgrep-findings-check.py reads them.
+  exception_lines() {
+    sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' -- "$1" | sort
+  }
+  gate_exception_lines=$(mktemp)
+  target_exception_lines=$(mktemp)
+  trap 'rm -f -- "$SEMGREP_REPORT" "$gate_exception_lines" "$target_exception_lines"' EXIT
+  exception_lines "$GATE_EXCEPTIONS_FILE" > "$gate_exception_lines"
+  exception_lines "$EXCEPTIONS_FILE" > "$target_exception_lines"
+  comm -13 -- "$gate_exception_lines" "$target_exception_lines"
+fi
+python3 "$GATE_ROOT/.policy-as-code/semgrep-findings-check.py" "$EXCEPTIONS_FILE" "$TARGET_ROOT" "$SEMGREP_REPORT" || WORST_STATUS=1
 
 # conftest reads a conftest.toml from its working directory, so it runs from the gate root.
 echo "--- conftest policy unit tests (gate policies)"

@@ -68,13 +68,24 @@ jobs:
 EOF
 }
 
+# The third argument is the value of POLICY_EXCEPTIONS_FROM_TARGET for the gate run (default 0), so a
+# value in the caller's shell never changes a case. The fourth, when given, is a text that the gate's log
+# must hold, so a case fails or passes for the reason it tests.
 run_case() {
   expected=$1
   description=$2
-  if sh "$WORK_DIR/gate/scripts/policy-gate.sh" "$WORK_DIR/gate" "$TARGET" > "$WORK_DIR/case-$CASE_NUMBER.log" 2>&1; then
+  exceptions_from_target=${3:-0}
+  expected_log_text=${4:-}
+  if POLICY_EXCEPTIONS_FROM_TARGET="$exceptions_from_target" sh "$WORK_DIR/gate/scripts/policy-gate.sh" "$WORK_DIR/gate" "$TARGET" > "$WORK_DIR/case-$CASE_NUMBER.log" 2>&1; then
     actual="pass"
   else
     actual="fail"
+  fi
+  if [ -n "$expected_log_text" ] && ! grep -qF -- "$expected_log_text" "$WORK_DIR/case-$CASE_NUMBER.log"; then
+    echo "FAIL $CASE_NUMBER: $description (gate: $actual, and the log lacks \"$expected_log_text\"). Log:"
+    cat "$WORK_DIR/case-$CASE_NUMBER.log"
+    FAILED_CASES=$((FAILED_CASES + 1))
+    return 0
   fi
   if [ "$actual" = "$expected" ]; then
     echo "ok   $CASE_NUMBER: $description (gate: $actual)"
@@ -156,6 +167,72 @@ for policy_file in "$TARGET"/.policy-as-code/.conftest/workflows/*.rego; do
 done
 printf 'name: selftest\non:\n  pull_request:\njobs: {}\n' > "$TARGET/.github/workflows/policy.yml"
 run_case fail "a workflow violation still fails when the target empties the Rego and rewrites policy.yml"
+
+# Inline nosemgrep comments and the exceptions file (media-worker#48). The gate scans with --disable-nosem
+# and honours only the lines of the GATE's .policy-as-code/semgrep-exceptions.txt.
+new_target
+cat > "$TARGET/src/selftest-violation.js" <<'EOF'
+export function selftestStagingSlug(slug) {
+  // nosemgrep
+  return `sg-${slug}`;
+}
+EOF
+run_case fail "a semgrep violation still fails when the target puts a bare nosemgrep comment above it" 0 "finding: dy-derived-slot-name"
+
+new_target
+cat > "$TARGET/src/selftest-violation.js" <<'EOF'
+export function selftestStagingSlug(slug) {
+  return `sg-${slug}`; // nosemgrep: dy-derived-slot-name
+}
+EOF
+run_case fail "a semgrep violation still fails with a nosemgrep comment on the line that names the rule" 0 "finding: dy-derived-slot-name"
+
+# The gate's one exception is the data-only checkout in policy.yml. A second workflow with the same
+# checkout is a finding in another file, which that exception does not cover.
+new_target
+cp -- "$TARGET/.github/workflows/policy.yml" "$TARGET/.github/workflows/selftest-copy.yml"
+run_case fail "a copy of an excepted finding in another file fails" 0 "finding: dy-gha-target-code-checkout at .github/workflows/selftest-copy.yml"
+
+new_target
+sed -i 's/ref: ${{ github.event.pull_request.head.sha || github.sha }}/ref: ${{ github.event.pull_request.head.sha }}/' "$TARGET/.github/workflows/policy.yml"
+run_case fail "an edit of an excepted finding's matched text fails" 0 "finding: dy-gha-target-code-checkout at .github/workflows/policy.yml"
+
+# A target that excepts its own violation, with the exception line that the gate prints for it.
+new_target
+add_semgrep_violation
+run_case fail "a semgrep violation fails before the target excepts it" 0 "finding: dy-derived-slot-name"
+own_exception_line=$(grep -A 1 "would read:" "$WORK_DIR/case-$CASE_NUMBER.log" | grep "^  dy-derived-slot-name " | sed 's/^  //' || true)
+if [ -z "$own_exception_line" ]; then
+  echo "FAIL $CASE_NUMBER: the gate printed no exception line for the violation."
+  FAILED_CASES=$((FAILED_CASES + 1))
+  own_exception_line="dy-derived-slot-name src/selftest-violation.js missing"
+fi
+printf '%s\n' "$own_exception_line" >> "$TARGET/.policy-as-code/semgrep-exceptions.txt"
+excepting_target=$TARGET
+run_case fail "a target that adds its own exceptions line for the violation fails" 0 "finding: dy-derived-slot-name"
+
+# The release PR (dev into main) reads the target's file, and prints the line that the gate lacks. Only
+# the exact value 1 does that.
+CASE_NUMBER=$((CASE_NUMBER + 1))
+TARGET=$excepting_target
+run_case pass "the same target passes with POLICY_EXCEPTIONS_FROM_TARGET=1 and prints the new line" 1 "$own_exception_line"
+
+CASE_NUMBER=$((CASE_NUMBER + 1))
+TARGET=$excepting_target
+run_case fail "the same target fails with POLICY_EXCEPTIONS_FROM_TARGET=true" true "finding: dy-derived-slot-name"
+
+new_target
+run_case pass "an unchanged target passes on the gate's exceptions" 0 "excepted (gate exceptions file): dy-gha-target-code-checkout"
+
+# Non-ASCII text before an excepted finding moves its byte offsets away from its character offsets. The
+# matched text must still hash the same.
+new_target
+sed -i 's/^\( *\)\(ref: ${{ github.event.pull_request.head.sha || github.sha }}\)$/\1# Prüfung der Änderung, données de test ✓\n\1\2/' "$TARGET/.github/workflows/policy.yml"
+if ! grep -q "Prüfung" "$TARGET/.github/workflows/policy.yml"; then
+  echo "FAIL $CASE_NUMBER: the self-test could not add the non-ASCII comment line to policy.yml."
+  FAILED_CASES=$((FAILED_CASES + 1))
+fi
+run_case pass "a non-ASCII comment line added above an excepted finding still passes" 0 "excepted (gate exceptions file): dy-gha-target-code-checkout"
 
 if [ "$FAILED_CASES" -gt 0 ]; then
   echo "$FAILED_CASES case(s) failed." >&2

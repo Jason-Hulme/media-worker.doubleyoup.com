@@ -25,6 +25,12 @@
 #     failure: every `policy` run on the head must pass, so the pull_request_target run decides.
 # `scripts/policy-gate-selftest.sh` shows that a target that edits the rules, the scripts, the ignore
 # lists or this workflow still fails on a violation.
+# The gate scan ignores inline nosemgrep comments in the code under test (--disable-nosem): a reviewed
+# exception is a line in the base branch's .policy-as-code/semgrep-exceptions.txt (media-worker#48).
+# The one exception is the release PR (pull_request_target, dev into main, head in this repository):
+# main's file lacks every line approved since the last release, so the gate step sets
+# POLICY_EXCEPTIONS_FROM_TARGET to 1 and the gate reads dev's file, printing the lines that main lacks.
+# Every other run gets 0. The value is set in `env:`, not in `run:`, so no event text reaches the shell.
 #
 # The same checks run locally: `npm run semgrep:test`, `npm run semgrep:policy`, `npm run conftest:test`,
 # `npm run conftest`, and `npm run policy:gate-selftest` for the base-branch property.
@@ -68,6 +74,7 @@ jobs:
       - name: Check out the code under test (data only)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # The gate ignores the nosemgrep comment below (--disable-nosem): the line in .policy-as-code/semgrep-exceptions.txt excepts this checkout.
           # nosemgrep: dy-gha-target-code-checkout -- data only: semgrep and conftest read these files; no npm script, shell script or Rego from the PR runs, and the token is read-only.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: target
@@ -94,4 +101,6 @@ jobs:
           conftest --version
 
       - name: Policy gate (the gate's rules against the code under test)
+        env:
+          POLICY_EXCEPTIONS_FROM_TARGET: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && '1' || '0' }}
         run: sh gate/scripts/policy-gate.sh gate target

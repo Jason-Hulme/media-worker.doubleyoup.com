@@ -128,11 +128,11 @@ This is effectively a one-file Worker:
   host resolves to a slug. If a customer domain serves 404s for everything,
   check `wrangler kv key get --binding=HOSTMAP <hostname>` before assuming a
   content/R2 problem.
-- **`wrangler.toml`'s `id = "REPLACE_WITH_KV_ID"` and `R2_ACCOUNT_ID =
-  "REPLACE_WITH_R2_ACCOUNT_ID"` are real placeholders**, not filled in per-account
-  — a fresh clone/fresh Cloudflare account needs `wrangler kv namespace create
-  HOSTMAP` run once (id pasted in), `R2_ACCOUNT_ID` set, and `wrangler secret put
-  R2_S3_KEY` / `R2_S3_SECRET` before `wrangler deploy` (or `dev --remote`) works.
+- **`wrangler.toml` has no placeholders.** It holds the real `HOSTMAP` id of the
+  doubleyoup account, and `R2_ACCOUNT_ID` is a Worker secret, not a line in the file.
+  A fresh Cloudflare account needs `wrangler kv namespace create HOSTMAP` once
+  (replace the committed id) and `wrangler secret put R2_ACCOUNT_ID` / `R2_S3_KEY` /
+  `R2_S3_SECRET` before `wrangler deploy` (or `dev --remote`) works.
 - **The shared host `media.doubleyoup.com` serves through a Workers route (2026-08-27).**
   The bucket name comes from the path's first segment. Unmigrated slugs (including
   local-Docker sites) fall back to the shared bucket.

@@ -209,6 +209,7 @@ if [ -z "$own_exception_line" ]; then
 fi
 printf '%s\n' "$own_exception_line" >> "$TARGET/.policy-as-code/semgrep-exceptions.txt"
 excepting_target=$TARGET
+CASE_NUMBER=$((CASE_NUMBER + 1))
 run_case fail "a target that adds its own exceptions line for the violation fails" 0 "finding: dy-derived-slot-name"
 
 # The release PR (dev into main) reads the target's file, and prints the line that the gate lacks. Only

@@ -154,9 +154,9 @@ hand from its own copy (see [Agency copy](#agency-copy-hub43)).
 
 ### First setup in a new account
 
-1. Create the KV namespace and paste the returned `id` into the
-   `[[kv_namespaces]]` block in `wrangler.toml` (replacing
-   `REPLACE_WITH_KV_ID` — this id is per-account and not committed pre-filled):
+1. Create the KV namespace and replace the `id` in the `[[kv_namespaces]]` block in
+   `wrangler.toml` with the returned `id`. The committed id is the `HOSTMAP`
+   namespace of the doubleyoup account; a namespace id is valid in one account only:
    ```
    wrangler kv namespace create HOSTMAP
    ```

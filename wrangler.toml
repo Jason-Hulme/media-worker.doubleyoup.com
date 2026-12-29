@@ -22,10 +22,13 @@
 # Object-Read-ONLY R2 token (it must read the shared bucket AND every per-site bucket)
 # and re-`secret put` R2_S3_KEY / R2_S3_SECRET.
 #
-# Deploy (needs wrangler auth to the doubleyoup Cloudflare account):
-#   1. wrangler kv namespace create HOSTMAP        # copy the id below (once per account)
-#   2. Set R2_ACCOUNT_ID below + `wrangler secret put R2_S3_KEY` / `R2_S3_SECRET`
-#   3. wrangler deploy
+# Deploy: the platform Worker "doubleyoup-media" deploys from `main` through Cloudflare
+# Workers Builds (README.md "Deploy"). Do NOT deploy it by hand.
+#
+# First setup in a NEW Cloudflare account only (done for the doubleyoup account):
+#   1. wrangler kv namespace create HOSTMAP   # replace the id in [[kv_namespaces]] below
+#   2. wrangler secret put R2_ACCOUNT_ID / R2_S3_KEY / R2_S3_SECRET (see "Secrets" above)
+#   3. wrangler deploy (the first deploy only), then connect the repo with Workers Builds
 #   4. Cloudflare dashboard: enable "Cloudflare for SaaS" (Custom Hostnames) on the
 #      zone; set the fallback origin + attach custom hostnames to this Worker so
 #      media.<customer> requests hit it.

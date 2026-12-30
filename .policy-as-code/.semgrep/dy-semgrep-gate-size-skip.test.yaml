@@ -1,6 +1,7 @@
 # Fixture for dy-semgrep-gate-size-skip.yaml (hub#522). semgrep test reads it; nothing runs it.
 # A scan line without --max-target-bytes is a finding, so each such line is marked ruleid.
 # The `semgrep test` line and the scan line with the flag are ok.
+# A call with no subcommand is a finding, with or without the flag; only the print-only options are ok.
 scripts:
   # ruleid: dy-semgrep-gate-size-skip
   semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
@@ -10,6 +11,33 @@ scripts:
 
   # ok: dy-semgrep-gate-size-skip
   semgrep:test: semgrep test .policy-as-code/.semgrep
+
+  # ruleid: dy-semgrep-gate-size-skip
+  nosub:one: semgrep --config x --error
+
+  # ruleid: dy-semgrep-gate-size-skip
+  nosub:two: semgrep --max-target-bytes 0 --config x
+
+  # ruleid: dy-semgrep-gate-size-skip
+  nosub:tab: semgrep	--config x
+
+  # ruleid: dy-semgrep-gate-size-skip
+  nosub:py: pysemgrep --config x --error
+
+  # ruleid: dy-semgrep-gate-size-skip
+  nosub:chained: semgrep scan --max-target-bytes 0 --config x && semgrep --config y --error
+
+  # ok: dy-semgrep-gate-size-skip
+  print:version: semgrep --version
+
+  # ok: dy-semgrep-gate-size-skip
+  print:help: semgrep --help
+
+  # ok: dy-semgrep-gate-size-skip
+  print:short-help: semgrep -h
+
+  # ok: dy-semgrep-gate-size-skip
+  path:config-dir: semgrep scan --config .policy-as-code/.semgrep --error --max-target-bytes 0
 
 jobs:
   scan:

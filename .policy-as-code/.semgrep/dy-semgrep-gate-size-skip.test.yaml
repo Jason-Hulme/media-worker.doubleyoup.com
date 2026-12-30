@@ -1,6 +1,7 @@
 # Fixture for dy-semgrep-gate-size-skip.yaml (hub#522). semgrep test reads it; nothing runs it.
 # A scan line without --max-target-bytes is a finding, so each such line is marked ruleid.
 # The `semgrep test` line and the scan line with the flag are ok.
+# A scan continued with a backslash line break needs the flag on the line of the subcommand.
 scripts:
   # ruleid: dy-semgrep-gate-size-skip
   semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
@@ -19,3 +20,21 @@ jobs:
 
       # ok: dy-semgrep-gate-size-skip
       - run: semgrep ci --config auto --max-target-bytes 0
+
+      # A command continued with a backslash line break. The marker comments sit inside the block
+      # scalar (they are shell comments there) because a finding starts on the `semgrep \` line.
+      - run: |
+          # ruleid: dy-semgrep-gate-size-skip
+          semgrep \
+            scan --config rules --error
+
+      - run: |
+          # ok: dy-semgrep-gate-size-skip
+          semgrep \
+            scan --max-target-bytes 0 --config rules --error
+
+      - run: |
+          # ruleid: dy-semgrep-gate-size-skip
+          semgrep \
+            ci --config rules --error \
+            --max-target-bytes 0

@@ -4,11 +4,22 @@
 # status's version of this rule matches a JavaScript run('semgrep', [...]) call. This repo's gate is a
 # package.json script and a workflow `run:` line, so this rule is a generic line regex instead. It flags
 # any line that runs `semgrep scan` or `semgrep ci` without --max-target-bytes on the same line.
+#
+# It also flags `semgrep` followed directly by an option (no subcommand). That form is still a scan
+# (`semgrep --config rules --error`), but the regex above cannot see it, so it would pass with no size
+# limit. The rule refuses it even when --max-target-bytes is on the line: the author writes
+# `semgrep scan --max-target-bytes 0 ...` instead. Only --version, --help and -h are allowed, because
+# they print and do not scan. The command name may also be pysemgrep or osemgrep.
+#
+# Accepted residual (docker#20): a quoted or assembled command name, a variable, or a shell wrapper
+# named semgrep is not seen. A change to a gate script or workflow goes to policy review.
 rules:
   - id: dy-semgrep-gate-size-skip
     message: >-
       A semgrep scan command must pass --max-target-bytes 0. By default semgrep skips files over about
-      1 MB and still exits 0, so a PR can pad a file to hide a finding from the gate (hub#522).
+      1 MB and still exits 0, so a PR can pad a file to hide a finding from the gate (hub#522). A semgrep
+      call must also name its subcommand: use `semgrep scan --max-target-bytes 0 ...`, not `semgrep` followed
+      directly by an option. Only --version, --help and -h are allowed without a subcommand.
     severity: ERROR
     languages: [generic]
     paths:
@@ -16,4 +27,8 @@ rules:
         - "package.json"
         - "/.github/workflows/"
         - "*.test.yaml"
-    pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep\s+(?:scan|ci)\b[^\n]*$
+    pattern-either:
+      - pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep\s+(?:scan|ci)\b[^\n]*$
+      # The lookbehind keeps a path such as `.policy-as-code/.semgrep --error` and a name such as
+      # `nosemgrep` from matching.
+      - pattern-regex: (?m)^[^\n]*(?<![\w./-])(?:py|o)?semgrep[ \t]+-(?!-version(?![\w-])|-help(?![\w-])|h(?![\w-]))[^\n]*$

@@ -4,6 +4,17 @@
 # status's version of this rule matches a JavaScript run('semgrep', [...]) call. This repo's gate is a
 # package.json script and a workflow `run:` line, so this rule is a generic line regex instead. It flags
 # any line that runs `semgrep scan` or `semgrep ci` without --max-target-bytes on the same line.
+#
+# A long command in a workflow `run: |` step is often split with a backslash line break:
+#     semgrep \
+#       scan --config rules --error
+# The separator between `semgrep` and the subcommand is therefore whitespace or a backslash plus a line
+# break. The flag must then be on the line that holds the subcommand (the second lookahead below), so
+# `semgrep \` + `scan --config rules` is a finding and `semgrep \` + `scan --max-target-bytes 0 ...`
+# is ok. The first lookahead still lets a flag earlier on the line of `semgrep` itself count.
+#
+# Not covered: a `semgrep` call with no subcommand (`semgrep --config rules`, doubleyoup#1413). That
+# branch is not in this rule yet; when it is added it needs the same separator.
 rules:
   - id: dy-semgrep-gate-size-skip
     message: >-
@@ -16,4 +27,4 @@ rules:
         - "package.json"
         - "/.github/workflows/"
         - "*.test.yaml"
-    pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep\s+(?:scan|ci)\b[^\n]*$
+    pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep(?:\s|\\\r?\n)+(?:scan|ci)\b(?![^\n]*--max-target-bytes)[^\n]*$

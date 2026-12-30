@@ -87,14 +87,15 @@ fi
 
 # The scan reads the GATE's ignore list only. semgrep reads every .semgrepignore under the project root
 # (nested ones too), so each one in the target is removed, then the gate's is put at the target's root.
-echo "--- semgrep scan (gate rules and gate ignore list, against the target)"
+echo "--- semgrep scanning (gate rules and gate ignore list, against the target)"
 find "$TARGET_ROOT" -name .semgrepignore -exec rm -f -- {} +
 cp -- "$GATE_ROOT/.semgrepignore" "$TARGET_ROOT/.semgrepignore"
 # --timeout 0 and --max-target-bytes 0: a per-file timeout, or a file over semgrep's 1 MB default, skips
-# that file and still exits 0, which would let a violation through a gate that looks green.
+# that file and still exits 0, which would let a violation through a gate that looks green. The size flag
+# is the first argument because rule dy-semgrep-gate-size-skip accepts it only there (docker#20).
 # --no-git-ignore: in a git folder, semgrep also skips the untracked files that the target's own
 # .gitignore names, and a PR can edit that file. The gate's .semgrepignore is the only ignore list.
-(cd "$TARGET_ROOT" && semgrep scan --config "$GATE_SEMGREP_RULES" --error --metrics=off --timeout 0 --max-target-bytes 0 --no-git-ignore) || WORST_STATUS=1
+(cd "$TARGET_ROOT" && semgrep scan --max-target-bytes 0 --config "$GATE_SEMGREP_RULES" --error --metrics=off --timeout 0 --no-git-ignore) || WORST_STATUS=1
 
 # conftest reads a conftest.toml from its working directory, so it runs from the gate root.
 echo "--- conftest policy unit tests (gate policies)"

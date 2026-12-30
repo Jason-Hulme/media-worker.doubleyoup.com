@@ -1,21 +1,160 @@
-# Fixture for dy-semgrep-gate-size-skip.yaml (hub#522). semgrep test reads it; nothing runs it.
-# A scan line without --max-target-bytes is a finding, so each such line is marked ruleid.
-# The `semgrep test` line and the scan line with the flag are ok.
-scripts:
+# Fixture for dy-semgrep-gate-size-skip.yaml (hub#522, docker#20). semgrep test reads it; nothing runs it.
+# The rule reads text: the size limit must be the first argument, directly after the subcommand.
+#
+# Each case is shell text inside a YAML literal block, so the file stays valid YAML whatever quotes a
+# case uses. The rule has no path filter, so the cases are read as plain text. The cases are the ones of
+# docker's dy-semgrep-gate-size-skip.sh (docker commit fc37dc5), followed by this repo's package.json
+# shapes.
+cases: |
+
+  # The hub#522 shape: a blocking scan with no size limit, so a padded file is skipped and exits 0.
   # ruleid: dy-semgrep-gate-size-skip
-  semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
+  semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
+
+  # A workflow run line with the same gap.
+  # ruleid: dy-semgrep-gate-size-skip
+          run: semgrep ci --metrics=off
+
+  # A non-zero limit still skips a file over that size (docker#20).
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0 --max-target-bytes 5000000
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config .policy-as-code/.semgrep --error --max-target-bytes=10MB --timeout 0
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config .policy-as-code/.semgrep --error --max-target-bytes 0.5MB --timeout 0
+
+  # The fixed shape: the size limit is off, and it is the first argument.
+  # ok: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0 --config .policy-as-code/.semgrep --error --metrics=off --timeout 0
 
   # ok: dy-semgrep-gate-size-skip
-  semgrep:policy: semgrep scan --config .policy-as-code/.semgrep --error --max-target-bytes 0 --metrics=off
+  semgrep scan --max-target-bytes=0 --config rules --error
 
   # ok: dy-semgrep-gate-size-skip
-  semgrep:test: semgrep test .policy-as-code/.semgrep
+          run: semgrep ci --max-target-bytes 0 --metrics=off
 
-jobs:
-  scan:
-    steps:
-      # ruleid: dy-semgrep-gate-size-skip
-      - run: semgrep ci --config auto
+  # The gate's own form: quoted arguments after the flag, inside a subshell.
+  # ok: dy-semgrep-gate-size-skip
+  (cd "$TARGET_ROOT" && semgrep scan --max-target-bytes 0 --config "$GATE_SEMGREP_RULES" --error --json-output="$REPORT") || status=$?
 
-      # ok: dy-semgrep-gate-size-skip
-      - run: semgrep ci --config auto --max-target-bytes 0
+  # The flag at the end of a line.
+  # ok: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0
+
+  # A trailing comment after the zero flag changes nothing.
+  # ok: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0 --config rules --error # no size limit
+
+  # ok: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0 --config a; semgrep scan --max-target-bytes 0 --config b
+
+  # A rule test runs no gate scan, so it needs no size limit.
+  # ok: dy-semgrep-gate-size-skip
+  semgrep test .policy-as-code/.semgrep
+
+  # The rule reads text, so a comment that names the command is a finding too: reword it.
+  # ruleid: dy-semgrep-gate-size-skip
+  # The old gate ran semgrep scan with no size limit.
+
+  # A zero flag that is not the first argument is a finding, even when the shell would read it as an option.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config .policy-as-code/.semgrep --error --timeout 0 --max-target-bytes=0
+
+  # ruleid: dy-semgrep-gate-size-skip
+  (cd "$TARGET_ROOT" && semgrep scan --config "$GATE_SEMGREP_RULES" --error --json-output="$REPORT" --max-target-bytes 0) || status=$?
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --max-target-bytes 0 # no size limit
+
+  # A comment after the command is not an argument: the scan still runs with the non-zero limit.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --max-target-bytes 5000000 # --max-target-bytes 0
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error # --max-target-bytes 0
+
+  # The flag of a second command after a separator is not an argument of the scan.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error; echo --max-target-bytes 0
+
+  # The flag inside a quoted value is text, not an argument.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --exclude "x --max-target-bytes 0" --error
+
+  # Two commands on one line: the zero flag of the second does not cover the first.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --max-target-bytes 5000000; semgrep scan --config rules --max-target-bytes 0
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0 --config a; semgrep scan --config b
+
+  # An escaped quote keeps the string open for the shell: the zero flag is part of the --exclude value.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --exclude "x\" --max-target-bytes 0 ignored" --max-target-bytes 5000000
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --exclude $'x\' --max-target-bytes 0 ignored' --max-target-bytes 5000000
+
+  # A parameter expansion can hold or drop the flag, and a redirect takes the next word as a file name.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error ${SKIP:+--max-target-bytes 0}
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error > --max-target-bytes 0
+
+  # A command substitution inside a double-quoted string.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error --exclude "$(echo ")" --max-target-bytes 0
+
+  # After an option terminator the flag is a scan target, not a size limit, however the terminator is spelled.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error -- --max-target-bytes 0
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config .policy-as-code/.semgrep --error "--" --max-target-bytes 0 .
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules --error -""- --max-target-bytes 0 .
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --config rules $OPTS --max-target-bytes 0
+
+  # A first-position flag with a value that is not exactly 0.
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 5000000 --config rules
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 01 --config rules
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0KB --config rules
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0$EXTRA --config rules
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes 0>out 5000000
+
+  # ruleid: dy-semgrep-gate-size-skip
+  semgrep scan --max-target-bytes= 0 --config rules
+
+  # A # before the command on the same line does not hide it.
+  # ruleid: dy-semgrep-gate-size-skip
+  true "#"; semgrep scan --config rules --error
+
+  # Other names of the semgrep binary.
+  # ruleid: dy-semgrep-gate-size-skip
+  pysemgrep scan --config rules --error
+
+  # This repo's package.json script, with the zero flag first.
+  # ok: dy-semgrep-gate-size-skip
+  "semgrep:policy": "semgrep scan --max-target-bytes 0 --config .policy-as-code/.semgrep --error --metrics=off --timeout 0 --no-git-ignore",
+
+  # The old package.json script: the zero flag was last, so the rule now refuses it.
+  # ruleid: dy-semgrep-gate-size-skip
+  "semgrep:policy": "semgrep scan --config .policy-as-code/.semgrep --error --metrics=off --timeout 0 --max-target-bytes 0 --no-git-ignore",
+
+  # ok: dy-semgrep-gate-size-skip
+  "semgrep:test": "semgrep test .policy-as-code/.semgrep",

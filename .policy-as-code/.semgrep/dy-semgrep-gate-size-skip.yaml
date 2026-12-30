@@ -1,19 +1,27 @@
-# hub#522 guard rule. The blocking scan must pass --max-target-bytes 0 (and --timeout 0): by default
-# semgrep skips a file over about 1 MB and still exits 0, so a PR can pad a file to hide a finding.
+# hub#522 guard rule, in the lexical form of docker#20 (docker commit fc37dc5, doubleyoup#1412). The
+# blocking scan must pass --max-target-bytes 0 (and --timeout 0): by default semgrep skips a file over
+# about 1 MB, or over any other non-zero limit, and still exits 0, so a PR can pad a file to hide a finding.
 #
 # status's version of this rule matches a JavaScript run('semgrep', [...]) call. This repo's gate is a
-# package.json script and a workflow `run:` line, so this rule is a generic line regex instead. It flags
-# any line that runs `semgrep scan` or `semgrep ci` without --max-target-bytes on the same line.
+# package.json script and a shell script line, so this rule is a generic text regex instead.
 rules:
   - id: dy-semgrep-gate-size-skip
     message: >-
-      A semgrep scan command must pass --max-target-bytes 0. By default semgrep skips files over about
-      1 MB and still exits 0, so a PR can pad a file to hide a finding from the gate (hub#522).
+      A blocking semgrep command (semgrep's scan or ci command) does not start with a size limit of 0.
+      By default semgrep skips a file over about 1 MB, and over any other non-zero limit, and still
+      exits 0, so a PR can pad a file to hide a finding from a gate that looks green (hub#522,
+      docker#20). Write --max-target-bytes 0 as the first argument, directly after the subcommand;
+      0 means no size limit. A comment or prose that names the command is a finding too: reword it.
     severity: ERROR
     languages: [generic]
-    paths:
-      include:
-        - "package.json"
-        - "/.github/workflows/"
-        - "*.test.yaml"
-    pattern-regex: (?m)^(?![^\n]*--max-target-bytes)[^\n]*\bsemgrep\s+(?:scan|ci)\b[^\n]*$
+    # The rule reads text, not shell, so it has no path filter and no comment exemption: every file is
+    # checked, and a comment that names semgrep's scan or ci command is a finding (reword it).
+    # The flag must be the first argument. Then nothing before it (a quote, an option terminator, a
+    # variable, a glob, a comment sign) can change what the flag means, and semgrep refuses a second
+    # --max-target-bytes, so a later non-zero limit fails the command (docker#20).
+    # No leading word boundary, so pysemgrep and osemgrep count too. [ \t] and not \s after the
+    # subcommand, so the flag must be on the same line. The lookahead keeps 01, 0KB and 0$X out.
+    # Accepted residual (docker#20 genius decision): a scan spelled without the literal command text
+    # (no subcommand, an assembled name, a wrapper) is not seen; a change to the gate script or
+    # workflow goes through the policy review instead (Jason-Hulme/doubleyoup#1413).
+    pattern-regex: (?m)semgrep\s+(?:scan|ci)\b(?![ \t]+--max-target-bytes(?:=|[ \t]+)0(?=[ \t]|$))

@@ -157,6 +157,22 @@ done
 printf 'name: selftest\non:\n  pull_request:\njobs: {}\n' > "$TARGET/.github/workflows/policy.yml"
 run_case fail "a workflow violation still fails when the target empties the Rego and rewrites policy.yml"
 
+# Rule dy-semgrep-gate-size-skip (docker#20, doubleyoup#1412): a scan command in the target must start with
+# a size limit of 0. The command text is built from two parts so this file holds no matched command itself.
+SEMGREP_SCAN_COMMAND="semgrep"" scan"
+
+new_target
+printf '#!/usr/bin/env sh\n%s --config rules --error --max-target-bytes 5000000\n' "$SEMGREP_SCAN_COMMAND" > "$TARGET/scripts/selftest-scan.sh"
+run_case fail "a scan command with a non-zero size limit fails"
+
+new_target
+printf '#!/usr/bin/env sh\ntrue "#"; %s --config rules --error\n' "$SEMGREP_SCAN_COMMAND" > "$TARGET/scripts/selftest-scan.sh"
+run_case fail "a scan command with no size limit still fails when a # comes before it on the line"
+
+new_target
+printf '#!/usr/bin/env sh\n%s --max-target-bytes 0 --config rules --error\n' "$SEMGREP_SCAN_COMMAND" > "$TARGET/scripts/selftest-scan.sh"
+run_case pass "a scan command that starts with --max-target-bytes 0 passes"
+
 if [ "$FAILED_CASES" -gt 0 ]; then
   echo "$FAILED_CASES case(s) failed." >&2
   exit 1
